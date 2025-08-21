@@ -1,0 +1,58 @@
+# Install required libraries
+!pip install openai langchain langchain-community langchain-openai gradio wikipedia arxiv
+
+# Import libraries
+import gradio as gr
+from langchain_openai import ChatOpenAI
+from langchain.chains import RetrievalQA
+from langchain_community.tools import WikipediaQueryRun, ArxivQueryRun
+from langchain_community.utilities import WikipediaAPIWrapper, ArxivAPIWrapper
+from langchain.agents import initialize_agent, AgentType
+
+# 🔑 Add your OpenAI API key
+import os
+os.environ["OPENAI_API_KEY"] = "sk-..."   # <-- Replace with your key
+
+# Initialize ChatGPT (LLM)
+llm = ChatOpenAI(model="gpt-4", temperature=0.5)
+
+# Define tools (Researcher agents)
+wiki = WikipediaQueryRun(api_wrapper=WikipediaAPIWrapper())
+arxiv = ArxivQueryRun(api_wrapper=ArxivAPIWrapper())
+
+# Initialize Agent with multiple tools
+tools = [wiki, arxiv]
+agent = initialize_agent(tools, llm, agent=AgentType.ZERO_SHOT_REACT_DESCRIPTION, verbose=True)
+
+# Define Agentic Research Assistant Function
+def research_assistant(query):
+    """
+    1. Researcher Agent → gathers info from ArXiv/Wikipedia.
+    2. Summarizer Agent → ChatGPT condenses findings.
+    3. Critic Agent → ChatGPT critiques quality.
+    """
+    # Research
+    research_result = agent.run(query)
+    
+    # Summarize
+    summary_prompt = f"Summarize this research in simple terms:\n\n{research_result}"
+    summary = llm.predict(summary_prompt)
+    
+    # Critique
+    critique_prompt = f"Critically analyze this research result:\n\n{summary}"
+    critique = llm.predict(critique_prompt)
+    
+    # Final structured answer
+    return f"🔎 Research Result:\n{research_result}\n\n📝 Summary:\n{summary}\n\n⚖️ Critique:\n{critique}"
+
+# Build Gradio UI
+demo = gr.Interface(
+    fn=research_assistant,
+    inputs=gr.Textbox(label="Ask a research question"),
+    outputs="text",
+    title="🔎 Agentic Research Assistant",
+    description="Ask any research question. The AI retrieves info, summarizes it, and critiques it."
+)
+
+# Launch app
+demo.launch()
